@@ -6,6 +6,7 @@ import PageTransition from './components/PageTransition';
 import ProtectedRoute from './components/ProtectedRoute';
 import RouteFallback from './components/RouteFallback';
 import DashboardLayout from './components/dashboard/DashboardLayout';
+import { routeTransitionKey } from './utils/routeKey';
 
 const LandingPage       = lazy(() => import('./pages/LandingPage'));
 const LoginPage         = lazy(() => import('./pages/LoginPage'));
@@ -24,7 +25,7 @@ const innerFallback = <RouteFallback />;
 
 function AnimatedRoutes() {
   const location   = useLocation();
-  const topSegment = location.pathname;
+  const topSegment = routeTransitionKey(location.pathname);
 
   return (
     <AnimatePresence mode="wait">

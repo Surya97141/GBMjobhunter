@@ -231,3 +231,14 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* A plan reused from the shared reviewed profile */
+.reuse {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.section .muted a,
+.section .error a { color: var(--accent); }

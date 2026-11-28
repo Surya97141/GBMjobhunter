@@ -1,5 +1,6 @@
 .section {
   margin-top: 48px;
+  margin-bottom: 32px; /* the rule-based grid follows directly below */
   padding: 32px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -371,3 +372,37 @@
 
 .answer p { margin: 0; }
 .answer p + p { margin-top: 6px; }
+
+/* ─── Personalized vs rule-based labelling ────────────────────────────────── */
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.titleRow .title { margin: 0; }
+
+.aiTag {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--accent);
+  background: var(--accent-subtle, var(--bg-primary));
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+}
+
+.tagRule {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-high);
+  background: var(--color-high-subtle);
+  border-radius: 10px;
+}
+
+.section .muted a { color: var(--accent); }
