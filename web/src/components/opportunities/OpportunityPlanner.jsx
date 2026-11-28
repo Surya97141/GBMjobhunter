@@ -1,11 +1,14 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import client from '../../api/client';
 import { useAiSettings } from '../../context/AiSettingsContext';
+import { useReviewedProfile } from '../../context/ReviewedProfileContext';
 import { aiFailureMessage } from '../../utils/aiFailureMessage';
 import {
-  buildAiProfile, finalizeAiProfile, hasEnoughProfile, describeProfile, validateQuestion,
+  hasEnoughProfile, describeProfile, validateQuestion,
   curatedResourcesFor, readPlanResponse, readFollowupResponse, LIMITS, QUESTION_MAX,
 } from '../../utils/aiProfile';
+import { experienceEvidence, relatedRecommendation, sourceIsEmpty } from '../../utils/reviewedProfile';
 import styles from './OpportunityPlanner.module.css';
 
 // "Generate personalized opportunities": the one place on this page where the
@@ -20,6 +23,9 @@ import styles from './OpportunityPlanner.module.css';
 //   4. optionally, they ask a bounded follow-up about that guidance.
 // Role families are suggestions of kinds of roles, never job openings: this
 // app has no live job-listing source.
+//
+// The draft and the last plan live in ReviewedProfileContext (memory only), so
+// the Insights globe can reuse the same review and plan without sending again.
 
 const FOLLOWUP_COOLDOWN_MS = 5000;
 
@@ -36,11 +42,11 @@ function SkillChips({ skills, onRemove }) {
   );
 }
 
-function ReviewForm({ draft, setDraft, onReset }) {
+function ReviewForm({ draft, onEdit, onReset }) {
   const id = useId();
   const [newSkill, setNewSkill] = useState('');
 
-  const update = (patch) => setDraft(d => ({ ...d, ...patch }));
+  const update = onEdit;
   const addSkill = () => {
     const value = newSkill.trim();
     if (!value) return;
@@ -184,7 +190,7 @@ function Preview({ profile, providerLabel }) {
   );
 }
 
-function PlanView({ plan, providerLabel, curated }) {
+function PlanView({ plan, providerLabel, curated, profileUsed }) {
   return (
     <div className={styles.output}>
       <p className={styles.aiLabel}>
@@ -200,16 +206,22 @@ function PlanView({ plan, providerLabel, curated }) {
             so nothing here means a role is open or accepting applications.
           </p>
           <ul className={styles.cardList}>
-            {plan.roleFamilies.map(r => (
-              <li key={r.name} className={styles.card}>
-                <div className={styles.cardTop}>
-                  <strong>{r.name}</strong>
-                  <span className={styles.tag}>Suggestion</span>
-                </div>
-                <p>{r.why}</p>
-                <p className={styles.evidence}>Matches your: {r.matchingSkills.join(', ')}</p>
-              </li>
-            ))}
+            {plan.roleFamilies.map(r => {
+              const seenIn = experienceEvidence(r.matchingSkills, profileUsed);
+              return (
+                <li key={r.name} className={styles.card}>
+                  <div className={styles.cardTop}>
+                    <strong>{r.name}</strong>
+                    <span className={styles.tag}>Suggestion, not a vacancy</span>
+                  </div>
+                  <p>{r.why}</p>
+                  <p className={styles.evidence}>Fits your skills: {r.matchingSkills.join(', ')}</p>
+                  {seenIn.length > 0 && (
+                    <p className={styles.evidence}>Used in your experience: {seenIn.join('; ')}</p>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -220,9 +232,13 @@ function PlanView({ plan, providerLabel, curated }) {
           <ul className={styles.cardList}>
             {plan.skillGaps.map(g => {
               const res = curatedResourcesFor(g.skill, curated);
+              const ruleBased = relatedRecommendation(g.skill, curated.recommendations);
               return (
                 <li key={g.skill} className={styles.card}>
-                  <strong>{g.skill}</strong>
+                  <div className={styles.cardTop}>
+                    <strong>{g.skill}</strong>
+                    {ruleBased && <span className={styles.tagRule}>Also in the rule-based suggestions</span>}
+                  </div>
                   <p>{g.why}</p>
                   <p className={styles.evidence}>Evidence from your profile: {g.evidence.join(', ')}</p>
                   {(res.courses.length > 0 || res.communities.length > 0) && (
@@ -351,32 +367,16 @@ function FollowUp({ profile, plan }) {
   );
 }
 
-// Editable draft: the profile plus achievements as free text.
-function draftFrom(resume, user) {
-  return { ...buildAiProfile({ resume, user }), achievementsText: '' };
-}
-
-export default function OpportunityPlanner({ resume, user, recommendations, communities }) {
+export default function OpportunityPlanner({ recommendations, communities }) {
   const ai = useAiSettings();
+  const shared = useReviewedProfile();
   const [open,   setOpen]   = useState(false);
-  const [draft,  setDraft]  = useState(() => draftFrom(resume, user));
-  const [state,  setState]  = useState('idle'); // idle | loading | done | error
-  const [result, setResult] = useState(null);   // { plan, profileUsed, providerLabel }
+  const [state,  setState]  = useState('idle'); // idle | loading | error (the plan itself is shared)
   const [msg,    setMsg]    = useState('');
   const outputRef = useRef(null);
 
-  // Rebuild the draft if the resume/profile load after first render, as long
-  // as the user has not opened the review step yet.
-  useEffect(() => {
-    if (!open) setDraft(draftFrom(resume, user));
-  }, [resume, user, open]);
-
-  const profile = useMemo(() => finalizeAiProfile({
-    ...draft,
-    achievements: draft.achievementsText.split('\n'),
-  }), [draft]);
-
-  const enough = hasEnoughProfile(profile);
+  const { draft, reviewed: profile, guidance } = shared;
+  const enough  = profile ? hasEnoughProfile(profile) : false;
   const canSend = Boolean(ai.aiPayload) && enough && state !== 'loading';
 
   async function generate() {
@@ -387,8 +387,15 @@ export default function OpportunityPlanner({ resume, user, recommendations, comm
       const res = await client.post('/agent/ai/opportunity-plan', { ai: ai.aiPayload, profile }, { timeout: 35000 });
       const plan = readPlanResponse(res.data);
       if (plan) {
-        setResult({ plan, profileUsed: res.data.profileUsed ?? profile, providerLabel: res.data.providerLabel ?? ai.selected.label });
-        setState('done');
+        shared.setGuidance({
+          plan,
+          profileUsed:   res.data.profileUsed ?? profile,
+          profileSent:   profile,
+          providerLabel: res.data.providerLabel ?? ai.selected.label,
+          origin:        'opportunities',
+        });
+        setState('idle');
+        setOpen(false);
         setTimeout(() => outputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
       } else {
         setMsg(res.data?.message || 'The AI response could not be used. Try again.');
@@ -400,21 +407,44 @@ export default function OpportunityPlanner({ resume, user, recommendations, comm
     }
   }
 
+  const noSource = shared.sourceState === 'ready' && sourceIsEmpty(shared.source);
+
   return (
     <section className={styles.section} aria-labelledby="planner-title">
-      <h2 id="planner-title" className={styles.title}>Personalized opportunities</h2>
+      <div className={styles.titleRow}>
+        <h2 id="planner-title" className={styles.title}>Your personalized skill plan</h2>
+        <span className={styles.aiTag}>AI · uses your resume</span>
+      </div>
       <p className={styles.hint}>
-        Uses your selected AI provider to suggest role families worth exploring, the skill gaps between you and them,
-        and prioritized next steps. You review the profile first; nothing is sent until you press Send.
+        Your selected AI provider reads the profile you review (skills, experience, target role) and suggests role
+        families that fit, why they fit, the skill gaps between you and them, and prioritized next steps. Nothing is
+        sent until you press Send. Without AI, the rule-based suggestions below still work.
       </p>
 
-      {!open ? (
-        <button type="button" className={styles.primaryBtn} onClick={() => setOpen(true)}>
-          Generate personalized opportunities
-        </button>
-      ) : (
+      {!draft && shared.sourceState !== 'error' && !noSource && (
+        <p className={styles.muted} role="status">Loading your resume profile…</p>
+      )}
+      {(shared.sourceState === 'error' || noSource) && (
+        <p className={styles.muted}>
+          No parsed resume or target role was found, so there is nothing to personalize from yet.{' '}
+          <Link to="/dashboard/profile">Upload or update your resume on the Profile page</Link>, then come back.
+        </p>
+      )}
+
+      {draft && !open && (
+        <div className={styles.actions}>
+          <button type="button" className={styles.primaryBtn} onClick={() => setOpen(true)}>
+            {guidance ? 'Review profile and generate again' : 'Review profile and generate my plan'}
+          </button>
+        </div>
+      )}
+
+      {draft && open && profile && (
         <>
-          <ReviewForm draft={draft} setDraft={setDraft} onReset={() => setDraft(draftFrom(resume, user))} />
+          <p className={styles.muted}>
+            This review is shared with the Insights map: changes here apply there too, and are kept in memory only.
+          </p>
+          <ReviewForm draft={draft} onEdit={shared.edit} onReset={shared.reset} />
           <Preview profile={profile} providerLabel={ai.aiPayload ? ai.selected.label : 'the selected provider'} />
 
           <div className={styles.actions}>
@@ -428,20 +458,36 @@ export default function OpportunityPlanner({ resume, user, recommendations, comm
             </button>
           </div>
           {!ai.aiPayload && (
-            <p className={styles.muted}>Choose an AI provider above (shared demo key or your own key) to send this.</p>
+            <p className={styles.muted} role="status">
+              No AI provider is available. Choose the shared demo key or enter your own key above, or use the
+              rule-based suggestions below, which need no AI.
+            </p>
           )}
           {!enough && (
             <p className={styles.muted}>Add at least one skill or a target role first.</p>
           )}
           {state === 'loading' && <p className={styles.muted} role="status">Generating guidance. This can take up to 30 seconds.</p>}
-          {state === 'error' && <p className={styles.error} role="alert">{msg} The skill recommendations above still work without AI.</p>}
+          {state === 'error' && <p className={styles.error} role="alert">{msg} The rule-based suggestions below still work without AI.</p>}
         </>
       )}
 
-      {state === 'done' && result && (
+      {guidance && (
         <div ref={outputRef}>
-          <PlanView plan={result.plan} providerLabel={result.providerLabel} curated={{ recommendations, communities }} />
-          <FollowUp profile={result.profileUsed} plan={result.plan} />
+          {shared.guidanceStatus === 'stale' && (
+            <p className={styles.notice}>
+              {guidance.origin === 'insights'
+                ? 'This plan was generated from the Insights map, which sends only your target role, skills and role titles.'
+                : 'Your reviewed profile has changed since this plan was generated.'}{' '}
+              Review and send again to refresh it.
+            </p>
+          )}
+          <PlanView
+            plan={guidance.plan}
+            providerLabel={guidance.providerLabel}
+            profileUsed={guidance.profileUsed}
+            curated={{ recommendations, communities }}
+          />
+          <FollowUp profile={guidance.profileUsed} plan={guidance.plan} />
         </div>
       )}
     </section>

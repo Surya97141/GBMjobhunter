@@ -396,3 +396,23 @@
 }
 
 .guidanceList li + li { margin-top: 8px; }
+
+/* Rule-based list header: title plus a "No AI" tag, so it is never mistaken
+   for the AI-generated plan above it. */
+.sectionTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ruleTag {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--text-secondary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}

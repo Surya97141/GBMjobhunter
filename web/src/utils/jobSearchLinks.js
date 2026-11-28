@@ -178,20 +178,37 @@ export function searchableRegions(terms) {
 
 // ── Request state ───────────────────────────────────────────────────────────
 
-// idle → reviewing → sending → done | error. A failed or cancelled request
-// keeps any search terms from an earlier success, so the map is not emptied.
-export const INITIAL_PERSONALIZE_STATE = Object.freeze({ phase: 'idle', terms: [], providerLabel: null, message: '' });
+// idle → reviewing → sending → idle (success) | error. The search terms are not
+// kept here: they come from the shared plan in ReviewedProfileContext, so a
+// failed request never removes searches from an earlier success.
+export const INITIAL_PERSONALIZE_STATE = Object.freeze({ phase: 'idle', message: '' });
 
 export function personalizeReducer(state, action) {
   switch (action.type) {
-    case 'review':  return { ...state, phase: 'reviewing', message: '' };
-    case 'cancel':  return { ...state, phase: state.terms.length ? 'done' : 'idle', message: '' };
-    case 'send':    return state.phase === 'sending' ? state : { ...state, phase: 'sending', message: '' };
-    case 'success': return { phase: 'done', terms: action.terms, providerLabel: action.providerLabel ?? null, message: '' };
-    case 'failure': return { ...state, phase: 'error', message: action.message || 'Personalization failed. Try again.' };
-    case 'clear':   return INITIAL_PERSONALIZE_STATE;
+    case 'review':  return { phase: 'reviewing', message: '' };
+    case 'cancel':  return INITIAL_PERSONALIZE_STATE;
+    case 'send':    return state.phase === 'sending' ? state : { phase: 'sending', message: '' };
+    case 'success': return INITIAL_PERSONALIZE_STATE;
+    case 'failure': return { phase: 'error', message: action.message || 'Personalization failed. Try again.' };
     default:        return state;
   }
+}
+
+// Search terms for the map from the shared plan, or [] when there is none or
+// it has no grounded role suggestions.
+export function mapSearchTerms(guidance) {
+  if (!guidance) return [];
+  const result = termsFromPlan(guidance.plan, guidance.profileUsed);
+  return result.ok ? result.terms : [];
+}
+
+// 'none' | 'current' | 'stale' for the map. A plan requested from the map was
+// sent with the smaller globe profile, so compare like with like.
+export function mapGuidanceStatus(guidance, reviewed) {
+  if (!guidance) return 'none';
+  if (!reviewed) return 'current';
+  const now = guidance.origin === 'insights' ? buildGlobeProfile(reviewed) : reviewed;
+  return JSON.stringify(guidance.profileSent ?? null) === JSON.stringify(now) ? 'current' : 'stale';
 }
 
 // Reads the /agent/ai/opportunity-plan response (already validated by

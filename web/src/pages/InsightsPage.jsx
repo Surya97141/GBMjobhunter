@@ -1,9 +1,10 @@
 import { lazy, Suspense, useState } from 'react';
+import { useReviewedProfile } from '../context/ReviewedProfileContext';
 import { Display, Body, Label } from '../components/Typography';
 import GlobeErrorBoundary from '../components/insights/GlobeErrorBoundary';
 import PersonalizedSearches from '../components/insights/PersonalizedSearches';
 import RegionSearchLinks from '../components/insights/RegionSearchLinks';
-import { searchableRegions } from '../utils/jobSearchLinks';
+import { searchableRegions, mapSearchTerms } from '../utils/jobSearchLinks';
 import { globeFailureMessage } from '../utils/globeSupport';
 import styles from './InsightsPage.module.css';
 
@@ -15,19 +16,16 @@ const WorldGlobe = lazy(() => import('../components/dashboard/WorldGlobe'));
 // this codebase the table is filled by scripts/seed-skill-demand.js with
 // representative sample values, so the page says so.
 //
-// Personalized job-board searches are a separate, opt-in layer: after the user
-// reviews their profile and asks the AI provider, green labelled markers open
-// searches on LinkedIn Jobs and Indeed. They are searches, not listings, and
-// are kept apart from the seeded demand data in both the map and the text.
+// Personalized job-board searches are a separate, opt-in layer: from the
+// reviewed profile and AI plan shared with the Opportunities page
+// (ReviewedProfileContext), green labelled markers open searches on LinkedIn
+// Jobs and Indeed. They are searches, not listings, and are kept apart from
+// the seeded demand data in both the map and the text.
 export default function InsightsPage() {
-  const [searchTerms,    setSearchTerms]    = useState([]);
+  const { guidance, mapApplied } = useReviewedProfile();
   const [selectedRegion, setSelectedRegion] = useState(null);
+  const searchTerms = mapApplied ? mapSearchTerms(guidance) : [];
   const regions = searchableRegions(searchTerms);
-
-  function handleTerms(terms) {
-    setSearchTerms(terms);
-    if (!terms.length) setSelectedRegion(null);
-  }
 
   return (
     <main className={styles.content}>
@@ -40,7 +38,7 @@ export default function InsightsPage() {
         </Body>
       </header>
 
-      <PersonalizedSearches onTerms={handleTerms} />
+      <PersonalizedSearches />
 
       <section className={styles.globeSection} aria-labelledby="demand-map-label">
         <div className={styles.globeSectionHeader}>
@@ -83,7 +81,7 @@ export default function InsightsPage() {
           >
             <WorldGlobe
               searchRegions={regions}
-              selectedRegion={selectedRegion}
+              selectedRegion={searchTerms.length ? selectedRegion : null}
               onSelectRegion={setSelectedRegion}
             />
           </Suspense>

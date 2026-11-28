@@ -3,6 +3,7 @@ import { Display } from '../components/Typography';
 import client from '../api/client';
 import AiSettingsPanel from '../components/ai/AiSettingsPanel';
 import { useAiSettings } from '../context/AiSettingsContext';
+import { useReviewedProfile } from '../context/ReviewedProfileContext';
 import { aiFailureMessage } from '../utils/aiFailureMessage';
 import OpportunityPlanner from '../components/opportunities/OpportunityPlanner';
 import styles from './OpportunitiesPage.module.css';
@@ -259,9 +260,9 @@ function AiGuidance({ recommendations }) {
 
   return (
     <section className={styles.decoderSection} aria-labelledby="ai-guidance-title">
-      <h2 id="ai-guidance-title" className={styles.sectionTitle}>Why these skills?</h2>
+      <h2 id="ai-guidance-title" className={styles.sectionTitle}>Why these rule-based suggestions?</h2>
       <p className={styles.sectionHint}>
-        Optional: an AI explanation of the recommendations above, based only on your resume skills,
+        Optional: an AI explanation of the rule-based suggestions above, based only on your resume skills,
         your target role and the list itself. It adds no new courses, links or job listings.
       </p>
 
@@ -306,28 +307,27 @@ export default function OpportunitiesPage() {
   const [communities,     setCommunities]     = useState([]);
   const [hasSkills,       setHasSkills]       = useState(false);
   const [resumeSkills,    setResumeSkills]    = useState([]);
-  // Parsed resume and profile, kept in memory for the AI planner. Neither is
-  // sent to an AI provider unless the user reviews it and presses Send.
-  const [resume,          setResume]          = useState(null);
-  const [user,            setUser]            = useState(null);
   const [loading,         setLoading]         = useState(true);
   const [error,           setError]           = useState(null);
+  // The parsed resume and profile go to the shared in-memory reviewed profile
+  // (also used by the Insights globe). Nothing is sent to an AI provider unless
+  // the user reviews it and presses Send.
+  const { provideSource } = useReviewedProfile();
 
   useEffect(() => {
     async function load() {
       try {
         // Profile (target role, years) for the AI planner only. Optional.
-        client.get('/users/me')
-          .then(res => setUser(res.data?.data?.user ?? null))
-          .catch(() => {});
+        const userReq = client.get('/users/me')
+          .then(res => res.data?.data?.user ?? null)
+          .catch(() => null);
 
         // Try to personalise by reading the user's parsed resume skills.
         let skillsParam = '';
+        let parsed = null;
         try {
           const resumeRes = await client.get('/users/me/resume');
-          const parsed    = resumeRes.data?.data?.resume ?? null;
-          // Only the parsed fields the planner reads; raw resume text is not kept.
-          if (parsed) setResume({ skills: parsed.skills, workExperience: parsed.workExperience, education: parsed.education });
+          parsed          = resumeRes.data?.data?.resume ?? null;
           const skills    = parsed?.skills ?? [];
           if (skills.length > 0) {
             skillsParam = `?skills=${encodeURIComponent(skills.join(','))}`;
@@ -336,6 +336,15 @@ export default function OpportunitiesPage() {
           }
         } catch {
           // No resume uploaded — generic recommendations shown instead.
+        }
+
+        // Only the parsed fields the planner reads; raw resume text is not kept.
+        const user = await userReq;
+        if (parsed || user) {
+          provideSource({
+            resume: parsed ? { skills: parsed.skills, workExperience: parsed.workExperience, education: parsed.education } : null,
+            user,
+          });
         }
 
         const [oppsRes, commRes] = await Promise.all([
@@ -353,7 +362,7 @@ export default function OpportunitiesPage() {
     }
 
     load();
-  }, []);
+  }, [provideSource]);
 
   if (loading) {
     return (
@@ -386,13 +395,22 @@ export default function OpportunitiesPage() {
         </p>
       </header>
 
+      <AiSettingsPanel dataSent="only the data each feature names: the profile you review (personalized plan), your resume skills, target role and the rule-based suggestions (explanations), or the chosen topic (decoder)," />
+
+      {/* Primary: the personalized plan built from the reviewed resume profile. */}
+      <OpportunityPlanner recommendations={recommendations} communities={communities} />
+
       <div className={styles.grid}>
 
-        {/* Left — Skill Recommendations */}
-        <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Skill Recommendations</h2>
+        {/* Left — rule-based skill suggestions (always available, no AI) */}
+        <section className={styles.section} aria-labelledby="rule-based-title">
+          <div className={styles.sectionTitleRow}>
+            <h2 id="rule-based-title" className={styles.sectionTitle}>Rule-based skill suggestions</h2>
+            <span className={styles.ruleTag}>No AI</span>
+          </div>
           <p className={styles.sectionHint}>
-            Ranked by how many of your existing skills lead into each one. No AI is used for this list.
+            Worked out from a fixed skill graph: ranked by how many of your resume skills lead into each one.
+            Always available, including when AI is off. The same for anyone with the same skills.
           </p>
 
           {recommendations.length === 0 ? (
@@ -432,15 +450,6 @@ export default function OpportunitiesPage() {
         </section>
 
       </div>
-
-      <AiSettingsPanel dataSent="only the data each feature names: the profile you review (personalized opportunities), your resume skills, target role and the recommended skills (explanations), or the chosen topic (decoder)," />
-
-      <OpportunityPlanner
-        resume={resume}
-        user={user}
-        recommendations={recommendations}
-        communities={communities}
-      />
 
       <AiGuidance recommendations={recommendations} />
 

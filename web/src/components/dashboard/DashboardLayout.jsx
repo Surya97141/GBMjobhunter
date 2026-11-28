@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import DemoBanner from './DemoBanner';
 import { AiSettingsProvider } from '../../context/AiSettingsContext';
+import { ReviewedProfileProvider } from '../../context/ReviewedProfileContext';
 import styles from './DashboardLayout.module.css';
 
 // Layout route — renders once when entering /dashboard and stays mounted
@@ -11,13 +12,17 @@ import styles from './DashboardLayout.module.css';
 export default function DashboardLayout() {
   // AiSettingsProvider holds the AI mode and any user-entered provider key in
   // memory for as long as the dashboard is mounted (cleared on sign-out/reload).
+  // ReviewedProfileProvider holds the reviewed resume profile and the last AI
+  // plan the same way, so Opportunities and Insights share one review.
   return (
     <AiSettingsProvider>
-      <DemoBanner />
-      <div className={styles.layout}>
-        <Sidebar />
-        <Outlet />
-      </div>
+      <ReviewedProfileProvider>
+        <DemoBanner />
+        <div className={styles.layout}>
+          <Sidebar />
+          <Outlet />
+        </div>
+      </ReviewedProfileProvider>
     </AiSettingsProvider>
   );
 }

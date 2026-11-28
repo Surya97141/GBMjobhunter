@@ -10,7 +10,7 @@ import {
   buildGlobeProfile, describeGlobeProfile, sanitizeSearchTerm, deriveSearchTerms, buildSearchUrl,
   buildRegionSearchLinks, isSafeSearchUrl, EXTERNAL_LINK_PROPS, ALLOWED_SEARCH_HOSTS, JOB_BOARDS,
   MAX_SEARCH_TERMS, SEARCH_TERM_MAX, personalizeReducer, INITIAL_PERSONALIZE_STATE, termsFromPlan,
-  searchableRegions,
+  searchableRegions, mapSearchTerms, mapGuidanceStatus,
 } from '../src/utils/jobSearchLinks.js';
 import {
   detectWebGL, globeFailureMessage, GLOBE_FAILURE_MESSAGES, GLOBE_TEXTURE_URL, demandLoadMessage,
@@ -205,29 +205,45 @@ test('link safety: links open in a new tab without opener or referrer', () => {
   assert.ok(Object.isFrozen(EXTERNAL_LINK_PROPS));
 });
 
-// ── Request state (loading / error) ──────────────────────────────────────────
+// ── Request state (loading / error) and terms from the shared plan ───────────
 
-test('state: review → sending → done, and a second send while sending is ignored', () => {
+test('state: review → sending → idle on success, and a second send while sending is ignored', () => {
   let s = personalizeReducer(INITIAL_PERSONALIZE_STATE, { type: 'review' });
   assert.equal(s.phase, 'reviewing');
   s = personalizeReducer(s, { type: 'send' });
   assert.equal(s.phase, 'sending');
   assert.equal(personalizeReducer(s, { type: 'send' }), s);
-  s = personalizeReducer(s, { type: 'success', terms: ['Dev'], providerLabel: 'Groq' });
-  assert.deepEqual(s, { phase: 'done', terms: ['Dev'], providerLabel: 'Groq', message: '' });
+  assert.deepEqual(personalizeReducer(s, { type: 'success' }), INITIAL_PERSONALIZE_STATE);
 });
 
-test('state: a failure shows a message and keeps earlier search terms', () => {
-  const done = { phase: 'done', terms: ['Dev'], providerLabel: 'Groq', message: '' };
-  let s = personalizeReducer(personalizeReducer(done, { type: 'review' }), { type: 'send' });
-  s = personalizeReducer(s, { type: 'failure', message: 'Too many AI requests.' });
-  assert.equal(s.phase, 'error');
-  assert.equal(s.message, 'Too many AI requests.');
-  assert.deepEqual(s.terms, ['Dev']);
-  assert.match(personalizeReducer(s, { type: 'failure' }).message, /failed/);
-  assert.equal(personalizeReducer(s, { type: 'cancel' }).phase, 'done');
-  assert.equal(personalizeReducer({ ...INITIAL_PERSONALIZE_STATE, phase: 'reviewing' }, { type: 'cancel' }).phase, 'idle');
-  assert.deepEqual(personalizeReducer(s, { type: 'clear' }), INITIAL_PERSONALIZE_STATE);
+test('state: a failure shows a message; cancel returns to idle', () => {
+  const sending = personalizeReducer(personalizeReducer(INITIAL_PERSONALIZE_STATE, { type: 'review' }), { type: 'send' });
+  const failed = personalizeReducer(sending, { type: 'failure', message: 'Too many AI requests.' });
+  assert.deepEqual(failed, { phase: 'error', message: 'Too many AI requests.' });
+  assert.match(personalizeReducer(sending, { type: 'failure' }).message, /failed/);
+  assert.equal(personalizeReducer(failed, { type: 'send' }).phase, 'sending', 'can retry after an error');
+  assert.deepEqual(personalizeReducer(failed, { type: 'cancel' }), INITIAL_PERSONALIZE_STATE);
+});
+
+test('map terms come from the shared plan and its grounded profile', () => {
+  const guidance = {
+    plan: { roleFamilies: [{ name: 'Frontend engineering roles', matchingSkills: ['React'] }, { name: 'ML', matchingSkills: ['Python'] }] },
+    profileUsed: { targetRole: 'Frontend Developer', skills: ['React'] },
+  };
+  assert.deepEqual(mapSearchTerms(guidance), ['Frontend Developer', 'Frontend engineering']);
+  assert.deepEqual(mapSearchTerms(null), []);
+  assert.deepEqual(mapSearchTerms({ plan: { roleFamilies: [] }, profileUsed: { targetRole: null, skills: [] } }), []);
+});
+
+test('map plan status compares the profile that was actually sent', () => {
+  const reviewed = buildAiProfile({ resume: RESUME, user: USER });
+  const fromMap  = { origin: 'insights', profileSent: buildGlobeProfile(reviewed) };
+  const fromOpps = { origin: 'opportunities', profileSent: reviewed };
+  assert.equal(mapGuidanceStatus(null, reviewed), 'none');
+  assert.equal(mapGuidanceStatus(fromMap, reviewed), 'current');
+  assert.equal(mapGuidanceStatus(fromOpps, reviewed), 'current');
+  assert.equal(mapGuidanceStatus(fromOpps, { ...reviewed, targetRole: 'Data Analyst' }), 'stale');
+  assert.equal(mapGuidanceStatus(fromMap, { ...reviewed, education: [] }), 'current', 'fields the map never sends do not matter');
 });
 
 // ── Globe support ────────────────────────────────────────────────────────────

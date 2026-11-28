@@ -50,7 +50,8 @@ test('the planner only sends after an explicit user action', () => {
 });
 
 test('the page does not keep the raw resume text', () => {
-  assert.match(page, /setResume\(\{ skills: parsed\.skills, workExperience: parsed\.workExperience, education: parsed\.education \}\)/);
+  assert.match(page, /resume: parsed \? \{ skills: parsed\.skills, workExperience: parsed\.workExperience, education: parsed\.education \} : null/);
+  assert.match(page, /provideSource\(\{/);
 });
 
 test('role families are labelled as suggestions, not openings', () => {
