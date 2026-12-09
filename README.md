@@ -4,7 +4,7 @@
 
 A job-search intelligence platform. It does three things:
 
-1. **Tracks applications** on a Kanban board (saved → applied → interview → offer / ghosted / rejected).
+1. **Tracks applications** on a Kanban board  (saved → applied → interview → offer / ghosted / rejected).
 2. **Turns anonymised cohort data into insights.** A nightly pipeline computes ghost rates, rejection rates and ATS scores per skill cluster and role bucket, then surfaces personalised cards on the dashboard.
 3. **Auto-fills job applications** through a Chrome extension that detects ATS forms (Greenhouse, Lever, Workday, ...) and fills them from the user's profile and parsed resume.
 
