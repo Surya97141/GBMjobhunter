@@ -1,6 +1,6 @@
 # GBMjobhunter — Complete Codebase Briefing
 
-**Purpose:** Hand this document to a new Claude session for full context. It covers every service, every table, the async pipeline, the AI tier system, the design system, and all production hardening decisions made to date.
+**Purpose:** A single document to get up to speed on the whole codebase. It covers every service, every table, the async pipeline, the AI tier system, the design system, and all production hardening decisions made to date.
 
 ---
 
