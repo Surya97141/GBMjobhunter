@@ -10,7 +10,9 @@ A job-search intelligence platform. It does three things:
 
 ## Live demo
 
-> **Demo link:** _added after the first deployment_. Setup is in [docs/DEMO_DEPLOY.md](docs/DEMO_DEPLOY.md).
+**Demo:** <https://gbmjobhunter-web.vercel.app>
+
+How it's deployed: [docs/DEMO_DEPLOY.md](docs/DEMO_DEPLOY.md).
 
 Click **Try the demo** on the landing page. No sign-up: you get a throwaway account pre-loaded with
 **synthetic sample data**. You can drag applications between tracker columns and watch the dashboard update.
@@ -109,3 +111,7 @@ Deeper design docs are in the repo root:
 
 - [CODEBASE_BRIEFING.md](CODEBASE_BRIEFING.md): full overview of every service, table and decision
 - [NOTEBOOK_1_ARCHITECTURE.md](NOTEBOOK_1_ARCHITECTURE.md) · [2_DATABASE](NOTEBOOK_2_DATABASE.md) · [3_PIPELINE](NOTEBOOK_3_PIPELINE.md) · [4_AI](NOTEBOOK_4_AI.md) · [5_FRONTEND](NOTEBOOK_5_FRONTEND.md) · [6_DEVOPS](NOTEBOOK_6_DEVOPS.md) · [7_SERVICES](NOTEBOOK_7_SERVICES.md)
+
+## License
+
+MIT. See [LICENSE](LICENSE).
